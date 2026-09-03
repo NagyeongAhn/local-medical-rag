@@ -1,0 +1,28 @@
+name: medical-rag
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.6-pg17
+    container_name: medical-rag-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: medical_rag
+      POSTGRES_USER: medical_rag
+      POSTGRES_PASSWORD: medical_rag_local
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medical_rag -d medical_rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

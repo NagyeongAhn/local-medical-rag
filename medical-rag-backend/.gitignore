@@ -1,0 +1,67 @@
+# Spring Initializr
+HELP.md
+
+# Gradle
+.gradle/
+**/.gradle/
+build/
+**/build/
+
+# STS
+.apt_generated/
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache/
+bin/
+
+# IntelliJ IDEA
+.idea/
+**/.idea/
+*.iws
+*.iml
+*.ipr
+out/
+**/out/
+
+# NetBeans
+nbproject/private/
+nbbuild/
+dist/
+nbdist/
+.nb-gradle/
+
+# VS Code
+.vscode/
+
+# Frontend
+node_modules/
+**/node_modules/
+**/dist/
+
+# macOS
+.DS_Store
+
+# 환경변수와 비밀정보
+.env
+**/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+
+# 업로드된 의료문서
+storage/
+**/storage/
+uploads/
+**/uploads/
+
+# 로컬 DB 데이터
+db/data/
+
+# 로그
+*.log
+logs/
+**/logs/
