@@ -158,6 +158,6 @@ public class DocumentService {
     }
 
     public List<MedicalDocument> findAll() {
-        return documentRepository.findAll();
+        return documentRepository.findAllByOrderByCreatedAtDesc();
     }
 }
