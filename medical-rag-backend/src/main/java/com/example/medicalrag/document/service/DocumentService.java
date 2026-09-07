@@ -13,6 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.example.medicalrag.document.exception.DocumentNotFoundException;
+
+import java.util.UUID;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -159,5 +163,14 @@ public class DocumentService {
 
     public List<MedicalDocument> findAll() {
         return documentRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    // 문서 삭제
+    @Transactional
+    public void delete(UUID documentId) {
+        MedicalDocument document = documentRepository.findById(documentId)
+                .orElseThrow(() -> new DocumentNotFoundException(documentId));
+
+        documentRepository.delete(document);
     }
 }

@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import com.example.medicalrag.document.exception.DocumentNotFoundException;
 
 import java.time.OffsetDateTime;
 
@@ -31,6 +32,18 @@ public class GlobalExceptionHandler {
         return new ApiErrorResponse(
                 "FILE_SIZE_EXCEEDED",
                 "PDF 파일은 10MB를 초과할 수 없습니다.",
+                OffsetDateTime.now()
+        );
+    }
+
+    @ExceptionHandler(DocumentNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ApiErrorResponse handleDocumentNotFound(
+            DocumentNotFoundException exception
+    ) {
+        return new ApiErrorResponse(
+                "DOCUMENT_NOT_FOUND",
+                exception.getMessage(),
                 OffsetDateTime.now()
         );
     }
