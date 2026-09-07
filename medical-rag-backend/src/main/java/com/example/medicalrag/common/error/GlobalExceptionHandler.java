@@ -1,0 +1,37 @@
+package com.example.medicalrag.common.error;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+import java.time.OffsetDateTime;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiErrorResponse handleIllegalArgument(
+            IllegalArgumentException exception
+    ) {
+        return new ApiErrorResponse(
+                "INVALID_DOCUMENT",
+                exception.getMessage(),
+                OffsetDateTime.now()
+        );
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    public ApiErrorResponse handleFileSizeExceeded(
+            MaxUploadSizeExceededException exception
+    ) {
+        return new ApiErrorResponse(
+                "FILE_SIZE_EXCEEDED",
+                "PDF 파일은 10MB를 초과할 수 없습니다.",
+                OffsetDateTime.now()
+        );
+    }
+}
