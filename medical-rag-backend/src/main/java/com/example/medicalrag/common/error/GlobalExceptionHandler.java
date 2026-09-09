@@ -1,6 +1,8 @@
 package com.example.medicalrag.common.error;
 
 import com.example.medicalrag.ai.EmbeddingUnavailableException;
+import com.example.medicalrag.document.answer.AnswerGenerationException;
+import com.example.medicalrag.document.answer.ChatUnavailableException;
 import com.example.medicalrag.document.search.DocumentSearchNotReadyException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
@@ -12,9 +14,22 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import com.example.medicalrag.document.exception.DocumentNotFoundException;
 
 import java.time.OffsetDateTime;
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ChatUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ApiErrorResponse handleChatUnavailable(ChatUnavailableException exception) {
+        return new ApiErrorResponse("CHAT_UNAVAILABLE", exception.getMessage(), OffsetDateTime.now());
+    }
+
+    @ExceptionHandler(AnswerGenerationException.class)
+    @ResponseStatus(HttpStatus.BAD_GATEWAY)
+    public ApiErrorResponse handleInvalidAnswer(AnswerGenerationException exception) {
+        return new ApiErrorResponse("INVALID_AI_RESPONSE", exception.getMessage(), OffsetDateTime.now());
+    }
 
     @ExceptionHandler(DocumentSearchNotReadyException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
@@ -25,7 +40,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiErrorResponse handleValidation(MethodArgumentNotValidException exception) {
-        return new ApiErrorResponse("INVALID_REQUEST", "질문은 1~1000자, topK는 1~20으로 입력해 주세요.",
+        String message = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .distinct().sorted().collect(Collectors.joining(" "));
+        return new ApiErrorResponse("INVALID_REQUEST", message,
                 OffsetDateTime.now());
     }
 
