@@ -1,6 +1,8 @@
 package com.example.medicalrag.document.service;
 
 import com.example.medicalrag.document.domain.MedicalDocument;
+import com.example.medicalrag.document.domain.MedicalDocumentChunk;
+import com.example.medicalrag.document.repository.MedicalDocumentChunkRepository;
 import com.example.medicalrag.document.domain.MedicalDocumentPage;
 import com.example.medicalrag.document.repository.MedicalDocumentPageRepository;
 import com.example.medicalrag.document.repository.MedicalDocumentRepository;
@@ -29,7 +31,8 @@ import java.util.Locale;
 → 페이지별 텍스트 추출
 → 스캔 PDF 여부 확인
 → medical_document 저장
-→ medical_document_page 일괄 저장*/
+→ medical_document_page 일괄 저장
+→ 페이지별 청크 분할 및 저장*/
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -39,6 +42,8 @@ public class DocumentService {
 
     private final MedicalDocumentRepository documentRepository;
     private final MedicalDocumentPageRepository pageRepository;
+    private final MedicalDocumentChunkRepository chunkRepository;
+    private final TextChunkService textChunkService;
 
     @Transactional
     public MedicalDocument upload(MultipartFile file) {
@@ -88,6 +93,7 @@ public class DocumentService {
                 }
 
                 pageRepository.saveAll(pages);
+                saveChunks(savedDocument, extractedPages);
 
                 return savedDocument;
             }
@@ -97,6 +103,23 @@ public class DocumentService {
                     exception
             );
         }
+    }
+
+    private void saveChunks(MedicalDocument document, List<String> extractedPages) {
+        List<MedicalDocumentChunk> chunks = new ArrayList<>();
+        int chunkIndex = 0;
+
+        for (int pageIndex = 0; pageIndex < extractedPages.size(); pageIndex++) {
+            for (String content : textChunkService.split(extractedPages.get(pageIndex))) {
+                chunks.add(MedicalDocumentChunk.builder()
+                        .document(document)
+                        .pageNumber(pageIndex + 1)
+                        .chunkIndex(chunkIndex++)
+                        .content(content)
+                        .build());
+            }
+        }
+        chunkRepository.saveAll(chunks);
     }
 
     private void validateFile(MultipartFile file) {
