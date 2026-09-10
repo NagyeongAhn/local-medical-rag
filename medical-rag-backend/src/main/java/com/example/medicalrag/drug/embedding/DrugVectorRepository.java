@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import com.example.medicalrag.drug.search.DrugChunkSearchResponse;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +62,43 @@ public class DrugVectorRepository {
                 """, (rs, row) -> new ChunkView(rs.getLong("id"), itemSeq, rs.getString("section"),
                 rs.getInt("chunk_index"), rs.getString("content"), rs.getString("embedding_input"),
                 rs.getString("embedding_model"), rs.getInt("dimensions"), rs.getLong("content_version")), itemSeq);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void requireSearchReady(String itemSeq, String model) {
+        find(itemSeq);
+        Boolean ready = jdbc.queryForObject("""
+                SELECT COUNT(*) > 0 AND COALESCE(BOOL_AND(
+                    c.embedding_model IS NOT DISTINCT FROM ?
+                    AND c.content_version = d.content_version), false)
+                FROM drug_chunk c JOIN drug d ON d.item_seq = c.item_seq
+                WHERE c.item_seq = ?
+                """, Boolean.class, model, itemSeq);
+        if (!Boolean.TRUE.equals(ready)) {
+            throw new DrugEmbeddingException(HttpStatus.CONFLICT, "DRUG_SEARCH_NOT_READY",
+                    "현재 모델로 의약품 임베딩 저장을 먼저 완료해 주세요.");
+        }
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<DrugChunkSearchResponse> search(String itemSeq, String model, String vector, int topK) {
+        // 질문 임베딩 도중 원문/청크가 바뀌었을 수 있으므로 같은 DB 스냅샷에서 재검사합니다.
+        requireSearchReady(itemSeq, model);
+        return jdbc.query("""
+                SELECT c.id, c.item_seq, d.item_name, d.entp_name, c.section, c.chunk_index,
+                       c.content, c.content_version, d.source_url, d.source_update_date,
+                       1 - (c.embedding <=> CAST(? AS vector)) AS similarity
+                FROM drug_chunk c JOIN drug d ON d.item_seq = c.item_seq
+                WHERE c.item_seq = ? AND c.embedding_model = ?
+                    AND c.content_version = d.content_version
+                ORDER BY c.embedding <=> CAST(? AS vector), c.id
+                LIMIT ?
+                """, (rs, row) -> new DrugChunkSearchResponse(rs.getLong("id"), rs.getString("item_seq"),
+                rs.getString("item_name"), rs.getString("entp_name"), rs.getString("section"),
+                DrugSection.valueOf(rs.getString("section")).label, rs.getInt("chunk_index"),
+                rs.getString("content"), rs.getDouble("similarity"), rs.getString("source_url"),
+                rs.getString("source_update_date"), rs.getLong("content_version")),
+                vector, itemSeq, model, vector, topK);
     }
 
     private static DrugEmbeddingException notFound() {

@@ -96,6 +96,43 @@ class DrugVectorRepositoryIntegrationTest {
         assertEquals(1, repository.findChunks(id).size());
     }
 
+    @Test
+    void searchRanksAndLimitsOnlySelectedDrug() {
+        float[] near = new float[1024]; near[0] = 1;
+        float[] far = new float[1024]; far[1] = 1;
+        repository.replace(repository.find(id), "bge-m3", List.of(
+                new DrugVectorRepository.EmbeddedChunk(new DrugChunkSplitter.Chunk(
+                        DrugSection.STORAGE, 0, "보관", "보관"), Arrays.toString(near)),
+                new DrugVectorRepository.EmbeddedChunk(new DrugChunkSplitter.Chunk(
+                        DrugSection.EFFICACY, 0, "효능", "효능"), Arrays.toString(far))));
+        String other = id + "x";
+        jdbc.update("""
+                INSERT INTO drug(item_seq,item_name,source_url,source_payload,created_at,fetched_at)
+                VALUES (?, '다른제품', 'test', '{}', now(), now())
+                """, other);
+        repository.replace(repository.find(other), "bge-m3", chunks("다른제품"));
+        var results = repository.search(id, "bge-m3", Arrays.toString(near), 1);
+        assertEquals(1, results.size());
+        assertEquals(id, results.getFirst().itemSeq());
+        assertEquals("보관법", results.getFirst().sectionLabel());
+        assertEquals(1.0, results.getFirst().similarity(), 0.00001);
+        assertEquals(2, repository.search(id, "bge-m3", Arrays.toString(near), 20).size());
+    }
+
+    @Test
+    void searchRejectsMissingUnembeddedDifferentModelAndUpdatedDrug() {
+        String vector = chunks("내용").getFirst().vector();
+        assertEquals("DRUG_NOT_FOUND", assertThrows(DrugEmbeddingException.class,
+                () -> repository.search("missing", "bge-m3", vector, 3)).code);
+        assertEquals("DRUG_SEARCH_NOT_READY", assertThrows(DrugEmbeddingException.class,
+                () -> repository.search(id, "bge-m3", vector, 3)).code);
+        repository.replace(repository.find(id), "other-model", chunks("내용"));
+        assertThrows(DrugEmbeddingException.class, () -> repository.search(id, "bge-m3", vector, 3));
+        repository.replace(repository.find(id), "bge-m3", chunks("내용"));
+        jdbc.update("UPDATE drug SET efficacy='변경' WHERE item_seq=?", id);
+        assertThrows(DrugEmbeddingException.class, () -> repository.search(id, "bge-m3", vector, 3));
+    }
+
     @AfterAll
     void cleanup() {
         if (context != null) context.close();
