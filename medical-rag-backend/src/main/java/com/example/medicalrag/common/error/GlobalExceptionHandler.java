@@ -1,6 +1,8 @@
 package com.example.medicalrag.common.error;
 
 import com.example.medicalrag.ai.EmbeddingUnavailableException;
+import com.example.medicalrag.drug.MfdsApiException;
+import org.springframework.http.ResponseEntity;
 import com.example.medicalrag.document.answer.AnswerGenerationException;
 import com.example.medicalrag.document.answer.ChatUnavailableException;
 import com.example.medicalrag.document.search.DocumentSearchNotReadyException;
@@ -18,6 +20,12 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(MfdsApiException.class)
+    public ResponseEntity<ApiErrorResponse> handleMfds(MfdsApiException exception) {
+        return ResponseEntity.status(exception.getStatus()).body(new ApiErrorResponse(
+                exception.getCode(), exception.getMessage(), OffsetDateTime.now()));
+    }
 
     @ExceptionHandler(ChatUnavailableException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
