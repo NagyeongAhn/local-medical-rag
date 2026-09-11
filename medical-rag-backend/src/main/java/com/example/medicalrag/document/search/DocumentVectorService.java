@@ -36,12 +36,23 @@ public class DocumentVectorService {
     }
 
     public List<ChunkSearchResponse> search(UUID documentId, ChunkSearchRequest request) {
+        requireSearchReady(documentId);
+        return searchWithVector(documentId, embeddingService.embed(request.query()), request.limit());
+    }
+
+    public void requireSearchReady(UUID documentId) {
         repository.requireSearchReady(documentId, model);
-        return repository.search(documentId, model, vector(request.query()), request.limit());
+    }
+
+    public List<ChunkSearchResponse> searchWithVector(UUID documentId, float[] vector, int topK) {
+        return repository.search(documentId, model, vector(vector), topK);
     }
 
     private String vector(String text) {
-        float[] vector = embeddingService.embed(text);
+        return vector(embeddingService.embed(text));
+    }
+
+    private String vector(float[] vector) {
         if (vector.length != DIMENSIONS) throw new EmbeddingUnavailableException();
         return Arrays.toString(vector);
     }
