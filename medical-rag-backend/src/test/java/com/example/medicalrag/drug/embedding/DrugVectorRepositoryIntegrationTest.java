@@ -133,6 +133,55 @@ class DrugVectorRepositoryIntegrationTest {
         assertThrows(DrugEmbeddingException.class, () -> repository.search(id, "bge-m3", vector, 3));
     }
 
+    @Test
+    void batchQueueExcludesCurrentEmbeddingAndSkippedEmptyVersion() {
+        assertTrue(repository.findPendingItemSeqs("bge-m3", 100).contains(id));
+
+        var snapshot = repository.find(id);
+        repository.markNoContent(snapshot);
+        assertFalse(repository.findPendingItemSeqs("bge-m3", 100).contains(id));
+
+        jdbc.update("UPDATE drug SET efficacy='변경된 효능' WHERE item_seq=?", id);
+        assertTrue(repository.findPendingItemSeqs("bge-m3", 100).contains(id));
+
+        repository.replace(repository.find(id), "bge-m3", chunks("현재 임베딩"));
+        assertFalse(repository.findPendingItemSeqs("bge-m3", 100).contains(id));
+        assertTrue(repository.findPendingItemSeqs("다른모델", 100).contains(id));
+    }
+
+    @Test
+    void globalSearchRequiresCompleteCorpusAndSearchesAcrossProducts() {
+        String other = id + "x";
+        jdbc.update("""
+                INSERT INTO drug(item_seq,item_name,efficacy,source_url,source_payload,created_at,fetched_at)
+                VALUES (?, '다른제품', '다른효능', 'test', '{}', now(), now())
+                """, other);
+        repository.replace(repository.find(id), "bge-m3", chunks("첫 제품"));
+
+        assertEquals("DRUG_CORPUS_NOT_READY", assertThrows(DrugEmbeddingException.class,
+                () -> repository.requireGlobalSearchReady("bge-m3")).code);
+
+        float[] far = new float[1024]; far[1] = 1;
+        repository.replace(repository.find(other), "bge-m3", List.of(
+                new DrugVectorRepository.EmbeddedChunk(new DrugChunkSplitter.Chunk(
+                        DrugSection.EFFICACY, 0, "다른 제품", "다른 제품"), Arrays.toString(far))));
+        repository.requireGlobalSearchReady("bge-m3");
+
+        String near = chunks("질문과 가까움").getFirst().vector();
+        var results = repository.searchAll("bge-m3", near, 2);
+        assertEquals(2, results.size());
+        assertEquals(id, results.getFirst().itemSeq());
+
+        jdbc.update("UPDATE drug SET efficacy='갱신됨' WHERE item_seq=?", other);
+        assertThrows(DrugEmbeddingException.class,
+                () -> repository.searchAll("bge-m3", near, 2));
+    }
+
+    @AfterEach
+    void clearFixtures() {
+        jdbc.update("DELETE FROM drug");
+    }
+
     @AfterAll
     void cleanup() {
         if (context != null) context.close();

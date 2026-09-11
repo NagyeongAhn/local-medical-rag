@@ -28,4 +28,12 @@ public class DrugSearchService {
         if (vector.length != 1024) throw new EmbeddingUnavailableException();
         return repository.search(itemSeq, model, Arrays.toString(vector), request.limit());
     }
+
+    public List<DrugChunkSearchResponse> searchAll(DrugChunkSearchRequest request) {
+        repository.requireGlobalSearchReady(model);
+        // 외부 모델 호출 동안 DB 트랜잭션을 유지하지 않습니다.
+        float[] vector = embeddings.embed(request.query());
+        if (vector.length != 1024) throw new EmbeddingUnavailableException();
+        return repository.searchAll(model, Arrays.toString(vector), request.limit());
+    }
 }

@@ -47,4 +47,30 @@ class DrugSearchServiceTest {
                 () -> service.search("1", new DrugChunkSearchRequest("질문", 3)));
         verify(repository, never()).search(anyString(), anyString(), anyString(), anyInt());
     }
+
+    @Test
+    void globalSearchChecksCompleteCorpusAndEmbedsQuestion() {
+        float[] vector = new float[1024]; vector[0] = 1;
+        var result = List.of(new DrugChunkSearchResponse(1, "1", "가상제품", "업체",
+                "EFFICACY", "효능", 0, "효능 내용", 0.91, "출처", null, 1));
+        when(embeddings.embed("소화불량 의약품")).thenReturn(vector);
+        when(repository.searchAll("bge-m3", Arrays.toString(vector), 3)).thenReturn(result);
+
+        assertEquals(result, service.searchAll(new DrugChunkSearchRequest("소화불량 의약품", 3)));
+        var order = inOrder(repository, embeddings);
+        order.verify(repository).requireGlobalSearchReady("bge-m3");
+        order.verify(embeddings).embed("소화불량 의약품");
+        order.verify(repository).searchAll("bge-m3", Arrays.toString(vector), 3);
+    }
+
+    @Test
+    void incompleteCorpusStopsBeforeEmbeddingQuestion() {
+        doThrow(new DrugEmbeddingException(HttpStatus.CONFLICT, "DRUG_CORPUS_NOT_READY", "남은 품목: 2"))
+                .when(repository).requireGlobalSearchReady("bge-m3");
+
+        assertThrows(DrugEmbeddingException.class,
+                () -> service.searchAll(new DrugChunkSearchRequest("질문", null)));
+        verifyNoInteractions(embeddings);
+        verify(repository, never()).searchAll(anyString(), anyString(), anyInt());
+    }
 }

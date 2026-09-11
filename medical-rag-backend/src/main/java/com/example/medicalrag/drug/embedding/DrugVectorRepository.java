@@ -64,6 +64,48 @@ public class DrugVectorRepository {
                 rs.getString("embedding_model"), rs.getInt("dimensions"), rs.getLong("content_version")), itemSeq);
     }
 
+    public List<String> findPendingItemSeqs(String model, int limit) {
+        return jdbc.queryForList("""
+                SELECT d.item_seq
+                FROM drug d
+                WHERE d.embedding_skipped_version IS DISTINCT FROM d.content_version
+                  AND NOT EXISTS (
+                    SELECT 1 FROM drug_chunk c
+                    WHERE c.item_seq = d.item_seq
+                      AND c.embedding_model = ?
+                      AND c.content_version = d.content_version
+                  )
+                ORDER BY d.item_seq
+                LIMIT ?
+                """, String.class, model, limit);
+    }
+
+    public long countPending(String model) {
+        Long count = jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM drug d
+                WHERE d.embedding_skipped_version IS DISTINCT FROM d.content_version
+                  AND NOT EXISTS (
+                    SELECT 1 FROM drug_chunk c
+                    WHERE c.item_seq = d.item_seq
+                      AND c.embedding_model = ?
+                      AND c.content_version = d.content_version
+                  )
+                """, Long.class, model);
+        return count == null ? 0 : count;
+    }
+
+    public void markNoContent(Snapshot snapshot) {
+        int updated = jdbc.update("""
+                UPDATE drug SET embedding_skipped_version = content_version
+                WHERE item_seq = ? AND content_version = ?
+                """, snapshot.itemSeq(), snapshot.version());
+        if (updated != 1) {
+            throw new DrugEmbeddingException(HttpStatus.CONFLICT, "DRUG_CHANGED",
+                    "임베딩 중 의약품 정보가 변경되었습니다. 다시 요청해 주세요.");
+        }
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void requireSearchReady(String itemSeq, String model) {
         find(itemSeq);
@@ -99,6 +141,48 @@ public class DrugVectorRepository {
                 rs.getString("content"), rs.getDouble("similarity"), rs.getString("source_url"),
                 rs.getString("source_update_date"), rs.getLong("content_version")),
                 vector, itemSeq, model, vector, topK);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void requireGlobalSearchReady(String model) {
+        Boolean hasChunks = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM drug_chunk c
+                    JOIN drug d ON d.item_seq = c.item_seq
+                    WHERE c.embedding_model = ?
+                      AND c.content_version = d.content_version
+                )
+                """, Boolean.class, model);
+        long remaining = countPending(model);
+        if (!Boolean.TRUE.equals(hasChunks) || remaining > 0) {
+            throw new DrugEmbeddingException(HttpStatus.CONFLICT, "DRUG_CORPUS_NOT_READY",
+                    "전체 의약품 임베딩을 먼저 완료해 주세요. 남은 품목: " + remaining);
+        }
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<DrugChunkSearchResponse> searchAll(String model, String vector, int topK) {
+        // 질문 임베딩 생성 중 데이터가 갱신될 수 있으므로 검색 직전에 전체 준비 상태를 다시 확인합니다.
+        requireGlobalSearchReady(model);
+        return jdbc.query("""
+                SELECT c.id, c.item_seq, d.item_name, d.entp_name, c.section, c.chunk_index,
+                       c.content, c.content_version, d.source_url, d.source_update_date,
+                       1 - (c.embedding <=> CAST(? AS vector)) AS similarity
+                FROM drug_chunk c JOIN drug d ON d.item_seq = c.item_seq
+                WHERE c.embedding_model = ?
+                  AND c.content_version = d.content_version
+                ORDER BY c.embedding <=> CAST(? AS vector), c.id
+                LIMIT ?
+                """, (rs, row) -> mapSearchResponse(rs), vector, model, vector, topK);
+    }
+
+    private static DrugChunkSearchResponse mapSearchResponse(java.sql.ResultSet rs)
+            throws java.sql.SQLException {
+        return new DrugChunkSearchResponse(rs.getLong("id"), rs.getString("item_seq"),
+                rs.getString("item_name"), rs.getString("entp_name"), rs.getString("section"),
+                DrugSection.valueOf(rs.getString("section")).label, rs.getInt("chunk_index"),
+                rs.getString("content"), rs.getDouble("similarity"), rs.getString("source_url"),
+                rs.getString("source_update_date"), rs.getLong("content_version"));
     }
 
     private static DrugEmbeddingException notFound() {
