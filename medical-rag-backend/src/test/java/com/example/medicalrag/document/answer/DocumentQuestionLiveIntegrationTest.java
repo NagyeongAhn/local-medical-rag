@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DocumentQuestionLiveIntegrationTest {
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private String token;
 
     @Test
     void koreanPdfCanBeUploadedIndexedAndAnsweredWithRealSources() throws Exception {
@@ -43,6 +44,11 @@ class DocumentQuestionLiveIntegrationTest {
                 "--spring.flyway.schemas=" + schema,
                 "--spring.jpa.properties.hibernate.default_schema=" + schema)) {
             String base = "http://localhost:" + context.getEnvironment().getProperty("local.server.port");
+            String credentials = "{\"email\":\"live@example.test\",\"password\":\"test-password-123\"}";
+            assertEquals(201, post(base + "/api/auth/register", credentials).statusCode());
+            var login = post(base + "/api/auth/login", credentials);
+            assertEquals(200, login.statusCode(), login.body());
+            token = json.readTree(login.body()).get("accessToken").asString();
             String boundary = "fixture-" + UUID.randomUUID();
             var body = new ByteArrayOutputStream();
             body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fictional-guide.pdf\"\r\n"
@@ -50,6 +56,7 @@ class DocumentQuestionLiveIntegrationTest {
             body.writeBytes(pdf());
             body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
             var uploaded = http.send(HttpRequest.newBuilder(URI.create(base + "/api/documents"))
+                    .header("Authorization", "Bearer " + token)
                     .timeout(Duration.ofSeconds(30)).header("Content-Type", "multipart/form-data; boundary=" + boundary)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(201, uploaded.statusCode(), uploaded.body());
@@ -83,8 +90,10 @@ class DocumentQuestionLiveIntegrationTest {
     }
 
     private HttpResponse<String> post(String url, String body) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(3))
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+        var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(3))
+                .header("Content-Type", "application/json");
+        if (token != null) builder.header("Authorization", "Bearer " + token);
+        return http.send(builder.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 

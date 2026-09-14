@@ -22,6 +22,12 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(com.example.medicalrag.auth.AuthException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuth(com.example.medicalrag.auth.AuthException exception) {
+        return ResponseEntity.status(exception.status).body(new ApiErrorResponse(
+                exception.code, exception.getMessage(), OffsetDateTime.now()));
+    }
+
     @ExceptionHandler(DrugEmbeddingException.class)
     public ResponseEntity<ApiErrorResponse> handleDrugEmbedding(DrugEmbeddingException exception) {
         return ResponseEntity.status(exception.status).body(new ApiErrorResponse(

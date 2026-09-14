@@ -29,6 +29,7 @@ class ChunkVectorRepositoryIntegrationTest {
     private ChunkVectorRepository repository;
     private final String schema = "chunk_test_" + UUID.randomUUID().toString().replace("-", "");
     private UUID doc;
+    private UUID owner;
     private long first;
     private long second;
 
@@ -55,6 +56,11 @@ class ChunkVectorRepositoryIntegrationTest {
 
     @BeforeEach
     void fixtures() {
+        owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO app_user(id, email, password_hash) VALUES (?, ?, 'test-hash')",
+                owner, owner + "@example.test");
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(owner, null, List.of()));
         doc = document();
         first = chunk(doc, 0, "검사 결과");
         second = chunk(doc, 1, "처방 정보");
@@ -62,8 +68,8 @@ class ChunkVectorRepositoryIntegrationTest {
 
     private UUID document() {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO medical_document(id, original_filename, content_type, file_size, page_count) "
-                + "VALUES (?, 'test.pdf', 'application/pdf', 10, 1)", id);
+        jdbc.update("INSERT INTO medical_document(id, owner_id, original_filename, content_type, file_size, page_count) "
+                + "VALUES (?, ?, 'test.pdf', 'application/pdf', 10, 1)", id, owner);
         return id;
     }
 
@@ -126,5 +132,23 @@ class ChunkVectorRepositoryIntegrationTest {
     void cleanup() {
         if (context != null) context.close();
         if (admin != null) admin.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void anotherUserCannotReadSearchOrOverwriteDocumentEmbeddings() {
+        index();
+        var stranger = UUID.randomUUID();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(stranger, null, List.of()));
+        assertThrows(DocumentNotFoundException.class, () -> repository.findChunks(doc));
+        assertThrows(DocumentNotFoundException.class, () -> repository.search(doc, "bge-m3", vector(0), 3));
+        assertThrows(DocumentNotFoundException.class, () -> repository.saveAll(doc, "bge-m3",
+                List.of(new ChunkVectorRepository.ChunkEmbedding(first, vector(1)),
+                        new ChunkVectorRepository.ChunkEmbedding(second, vector(0)))));
     }
 }

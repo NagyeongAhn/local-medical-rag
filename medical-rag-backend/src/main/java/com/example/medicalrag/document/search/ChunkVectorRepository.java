@@ -20,8 +20,8 @@ public class ChunkVectorRepository {
     public record ChunkEmbedding(long id, String vector) {}
 
     private void requireDocument(UUID documentId, boolean lock) {
-        var ids = jdbc.queryForList("SELECT id FROM medical_document WHERE id = ?"
-                + (lock ? " FOR UPDATE" : ""), UUID.class, documentId);
+        var ids = jdbc.queryForList("SELECT id FROM medical_document WHERE id = ? AND owner_id = ?"
+                + (lock ? " FOR UPDATE" : ""), UUID.class, documentId, com.example.medicalrag.auth.CurrentUser.id());
         if (ids.isEmpty()) throw new DocumentNotFoundException(documentId);
     }
 

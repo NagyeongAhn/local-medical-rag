@@ -25,6 +25,9 @@ public class MedicalDocument {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Column(name = "owner_id")
+    private UUID ownerId;
+
     @Column(name = "original_filename", nullable = false, length = 255)
     private String originalFilename;
 
@@ -42,11 +45,13 @@ public class MedicalDocument {
 
     @Builder
     public MedicalDocument(
+            UUID ownerId,
             String originalFilename,
             String contentType,
             long fileSize,
             int pageCount
     ) {
+        this.ownerId = ownerId;
         this.originalFilename = originalFilename;
         this.contentType = contentType;
         this.fileSize = fileSize;

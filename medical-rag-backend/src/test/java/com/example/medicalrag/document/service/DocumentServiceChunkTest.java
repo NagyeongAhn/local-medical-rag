@@ -18,6 +18,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DocumentServiceChunkTest {
+    @org.junit.jupiter.api.BeforeEach
+    void authenticate() {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        java.util.UUID.randomUUID(), null, List.of()));
+    }
+    @org.junit.jupiter.api.AfterEach
+    void clearAuthentication() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void uploadStoresChunksWithSourcePagesAndContinuousIndexes() throws Exception {
@@ -55,6 +65,7 @@ class DocumentServiceChunkTest {
         assertEquals(List.of("A".repeat(1000), "A".repeat(300), "Final page"),
                 saved.stream().map(MedicalDocumentChunk::getContent).toList());
         assertTrue(saved.stream().allMatch(chunk -> chunk.getDocument() == document));
+        assertEquals(com.example.medicalrag.auth.CurrentUser.id(), document.getOwnerId());
         verify(pages).saveAll(any());
     }
 }

@@ -10,5 +10,6 @@ import java.util.UUID;
 public interface MedicalDocumentRepository
         extends JpaRepository<MedicalDocument, UUID> {
 
-    List<MedicalDocument> findAllByOrderByCreatedAtDesc();
+    List<MedicalDocument> findAllByOwnerIdOrderByCreatedAtDesc(UUID ownerId);
+    java.util.Optional<MedicalDocument> findByIdAndOwnerId(UUID id, UUID ownerId);
 }

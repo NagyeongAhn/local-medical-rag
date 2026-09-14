@@ -47,6 +47,7 @@ public class DocumentService {
 
     @Transactional
     public MedicalDocument upload(MultipartFile file) {
+        UUID ownerId = com.example.medicalrag.auth.CurrentUser.id();
         validateFile(file);
 
         String filename = StringUtils.cleanPath(file.getOriginalFilename());
@@ -70,6 +71,7 @@ public class DocumentService {
                 }
 
                 MedicalDocument document = MedicalDocument.builder()
+                        .ownerId(ownerId)
                         .originalFilename(filename)
                         .contentType("application/pdf")
                         .fileSize(file.getSize())
@@ -185,13 +187,13 @@ public class DocumentService {
     }
 
     public List<MedicalDocument> findAll() {
-        return documentRepository.findAllByOrderByCreatedAtDesc();
+        return documentRepository.findAllByOwnerIdOrderByCreatedAtDesc(com.example.medicalrag.auth.CurrentUser.id());
     }
 
     // 문서 삭제
     @Transactional
     public void delete(UUID documentId) {
-        MedicalDocument document = documentRepository.findById(documentId)
+        MedicalDocument document = documentRepository.findByIdAndOwnerId(documentId, com.example.medicalrag.auth.CurrentUser.id())
                 .orElseThrow(() -> new DocumentNotFoundException(documentId));
 
         documentRepository.delete(document);
